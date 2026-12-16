@@ -84,6 +84,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="왕복" />
+
+            <Button
+                android:id="@+id/tiles"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="지도: 기본" />
         </LinearLayout>
 
         <LinearLayout

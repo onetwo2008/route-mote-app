@@ -21,7 +21,10 @@ import android.widget.TextView
 import android.widget.Toast
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.MapTileIndex
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -49,6 +52,21 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var routeRequest = 0
     private var routing = false
+    private var tileIndex = 0
+    private val tileNames = arrayOf("기본", "Esri", "지형")
+    private val tileSources = arrayOf(
+        XYTileSource("Mapnik", 0, 19, 256, ".png",
+            arrayOf("https://tile.openstreetmap.org/"), "© OpenStreetMap contributors"),
+        object : OnlineTileSourceBase("EsriStreet", 0, 19, 256, "",
+            arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/"),
+            "Esri, © OpenStreetMap contributors") {
+            override fun getTileURLString(index: Long): String =
+                baseUrl + MapTileIndex.getZoom(index) + "/" + MapTileIndex.getY(index) + "/" + MapTileIndex.getX(index)
+        },
+        XYTileSource("OpenTopoMap", 0, 17, 256, ".png",
+            arrayOf("https://a.tile.opentopomap.org/", "https://b.tile.opentopomap.org/", "https://c.tile.opentopomap.org/"),
+            "© OpenStreetMap contributors, © OpenTopoMap")
+    )
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -60,7 +78,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
-        Configuration.getInstance().userAgentValue = "RouteMockApp/1.1 (Android; personal use)"
+        Configuration.getInstance().userAgentValue = "RouteMockApp/1.4 (+https://github.com/onetwo2008/route-mote-app)"
+        Configuration.getInstance().additionalHttpRequestProperties["Referer"] = "https://github.com/onetwo2008/route-mote-app"
         setContentView(R.layout.activity_main)
 
         map = findViewById(R.id.map)
@@ -71,19 +90,19 @@ class MainActivity : Activity() {
         modeGroup = findViewById(R.id.modeGroup)
         startStop = findViewById(R.id.startStop)
 
-        map.setTileSource(
-            XYTileSource(
-                "CartoVoyager", 0, 20, 256, "@2x.png",
-                arrayOf(
-                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://d.basemaps.cartocdn.com/rastertiles/voyager/"
-                ),
-                "© OpenStreetMap contributors © CARTO"
-            )
-        )
+        tileIndex = getSharedPreferences("app", MODE_PRIVATE).getInt("tiles", 0) % tileSources.size
+        map.setTileSource(tileSources[tileIndex])
         map.isTilesScaledToDpi = true
+        map.overlays.add(CopyrightOverlay(this))
+        findViewById<Button>(R.id.tiles).apply {
+            text = "지도: ${tileNames[tileIndex]}"
+            setOnClickListener {
+                tileIndex = (tileIndex + 1) % tileSources.size
+                getSharedPreferences("app", MODE_PRIVATE).edit().putInt("tiles", tileIndex).apply()
+                map.setTileSource(tileSources[tileIndex])
+                text = "지도: ${tileNames[tileIndex]}"
+            }
+        }
         map.setMultiTouchControls(true)
         map.controller.setZoom(16.0)
         map.controller.setCenter(GeoPoint(36.3504, 127.3845)) // 대전시청
