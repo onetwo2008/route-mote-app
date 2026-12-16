@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         map.isTilesScaledToDpi = true
         map.setMultiTouchControls(true)
         map.controller.setZoom(16.0)
-        map.controller.setCenter(GeoPoint(37.5665, 126.9780)) // 서울시청
+        map.controller.setCenter(GeoPoint(36.3504, 127.3845)) // 대전시청
 
         routeLine = Polyline(map).apply {
             outlinePaint.color = Color.rgb(30, 110, 240)

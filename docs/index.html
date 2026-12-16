@@ -61,7 +61,7 @@ button{font:inherit;cursor:pointer}
 <script>
 {
 const $=id=>document.getElementById(id);
-const map=L.map('map',{zoomControl:false}).setView([37.5665,126.978],16);
+const map=L.map('map',{zoomControl:false}).setView([36.3504,127.3845],16);
 L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
 let mode='foot',rate=1,pts=[],path=[],cum=[],run=null,req=0,routing=false;
 const line=L.polyline([],{color:'#1e6ef0',weight:6}).addTo(map);
