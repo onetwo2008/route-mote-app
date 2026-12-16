@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경로 위치 이동 미리보기</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--acc:#1e6ef0;--red:#e5322d;--ink:#14202b;--sub:#5b6873;--line:#dde3e8;--panel:#f4f6f8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;color:var(--ink);background:#fff}
+header{background:var(--acc);color:#fff;padding:10px 14px}
+h1{margin:0;font-size:19px;font-weight:900;line-height:1.2}
+#wrap{position:relative;flex:1;min-height:300px}
+#map{position:absolute;inset:0}
+#hud{position:absolute;left:8px;top:8px;right:56px;z-index:500;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+#hud span{background:rgba(20,32,43,.85);color:#fff;font-size:13px;padding:3px 8px;border-radius:6px}
+#me{position:absolute;right:10px;bottom:24px;z-index:500;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.3);font-size:20px}
+section{padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:grid;gap:9px;border-top:1px solid var(--line)}
+#status{font-weight:700;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--panel);color:var(--ink);min-height:40px;padding:0 12px;font:inherit;font-size:14px}
+.seg button.on{background:var(--acc);color:#fff;font-weight:700}
+label{font-size:15px;display:flex;align-items:center;gap:5px}
+input[type=number]{width:72px;font:inherit;font-size:16px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:10px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+button{font:inherit;cursor:pointer}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chips button{min-height:34px;padding:0 10px;border-radius:17px;border:1px solid var(--line);background:#fff;font-size:13px}
+.btns{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}
+.btns button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px;color:var(--ink)}
+#go{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+#go.stop{background:var(--red);border-color:var(--red)}
+.note{font-size:12px;color:var(--sub);margin:0}
+.wp{background:var(--ink);color:#fff;border-radius:50%;font:700 13px/26px sans-serif;text-align:center;border:2px solid #fff}
+.cur{width:26px;height:26px}
+.cur svg{width:26px;height:26px;transition:transform .3s}
+</style>
+</head>
+<body>
+<header><h1>경로 위치 이동 · 움직임 미리보기</h1></header>
+<div id="wrap"><div id="map"></div><div id="hud"></div><button id="me" title="내 위치로">◎</button></div>
+<section>
+<div id="status">지도를 눌러 지점을 찍으세요</div>
+<div class="row">
+ <div class="seg" id="mode"><button data-m="line">직선</button><button data-m="foot" class="on">도로(도보)</button><button data-m="car">도로(차량)</button></div>
+ <label>반복 <input type="checkbox" id="loop"></label><label>왕복 <input type="checkbox" id="trip"></label>
+</div>
+<div class="row">
+ <label>속도 <input type="number" id="speed" value="5" min="0.5" step="0.5" inputmode="decimal"> km/h</label>
+ <div class="chips" id="presets"></div>
+</div>
+<div class="row"><span style="font-size:14px">미리보기 배속</span><div class="seg" id="rate"></div></div>
+<div class="btns"><button id="undo">되돌리기</button><button id="clear">지우기</button><button id="go">시작</button></div>
+<p class="note">앱과 같은 계산으로 1초마다 위치를 옮겨요. 이 페이지는 화면에서만 움직이고, 핸드폰의 실제 GPS 위치는 앱을 설치해야 바뀌어요.</p>
+</section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const map=L.map('map',{zoomControl:false}).setView([37.5665,126.978],16);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+let mode='foot',rate=1,pts=[],path=[],cum=[],run=null,req=0,routing=false;
+const line=L.polyline([],{color:'#1e6ef0',weight:6}).addTo(map);
+const trail=L.layerGroup().addTo(map),wpLayer=L.layerGroup().addTo(map);
+const curIcon=L.divIcon({className:'cur',iconSize:[26,26],html:'<svg viewBox="0 0 26 26"><path d="M13 1 23 24 13 18 3 24Z" fill="#e5322d" stroke="#fff" stroke-width="2"/></svg>'});
+const cur=L.marker([0,0],{icon:curIcon,interactive:false});
+$('presets').innerHTML=[['걷기',5],['뛰기',9],['자전거',18],['차',40]].map(p=>`<button data-v="${p[1]}">${p[0]} ${p[1]}</button>`).join('');
+$('rate').innerHTML=[1,5,20].map(r=>`<button data-r="${r}" class="${r==1?'on':''}">${r}배</button>`).join('');
+const R=6371000,rad=x=>x*Math.PI/180;
+function hav(a,b){const dLa=rad(b[0]-a[0]),dLo=rad(b[1]-a[1]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLo/2)**2;return 2*R*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}
+function brg(a,b){const y=Math.sin(rad(b[1]-a[1]))*Math.cos(rad(b[0])),x=Math.cos(rad(a[0]))*Math.sin(rad(b[0]))-Math.sin(rad(a[0]))*Math.cos(rad(b[0]))*Math.cos(rad(b[1]-a[1]));return(Math.atan2(y,x)*180/Math.PI+360)%360}
+function at(d){const T=cum[cum.length-1];d=Math.max(0,Math.min(T,d));let i=1;while(i<cum.length-1&&cum[i]<d)i++;const a=path[i-1],b=path[i],s=cum[i]-cum[i-1],t=s?(d-cum[i-1])/s:0;return{p:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],br:brg(a,b)}}
+function setPath(p){
+ path=p;if($('trip').checked&&p.length>1)path=p.concat(p.slice(0,-1).reverse());
+ cum=[0];for(let i=1;i<path.length;i++)cum.push(cum[i-1]+hav(path[i-1],path[i]));
+ line.setLatLngs(path);status();
+}
+async function build(){
+ wpLayer.clearLayers();pts.forEach((p,i)=>L.marker(p,{icon:L.divIcon({className:'wp',iconSize:[26,26],html:String(i+1)})}).addTo(wpLayer));
+ const id=++req;
+ if(pts.length<2||mode=='line'){routing=false;setPath(pts.slice());return}
+ routing=true;status();
+ const base=mode=='foot'?'https://routing.openstreetmap.de/routed-foot':'https://routing.openstreetmap.de/routed-car';
+ try{const r=await fetch(`${base}/route/v1/driving/${pts.map(p=>p[1]+','+p[0]).join(';')}?overview=full&geometries=geojson`);const j=await r.json();
+  if(id!=req)return;routing=false;setPath(j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]))}
+ catch(e){if(id!=req)return;routing=false;$('status').textContent='도로 경로를 못 받아 직선으로 연결했어요';setPath(pts.slice())}
+}
+const km=m=>m>=1000?(m/1000).toFixed(2)+'km':Math.round(m)+'m';
+const tm=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}시간 ${Math.floor(s%3600/60)}분`:`${Math.floor(s/60)}분 ${s%60}초`};
+const spd=()=>Math.max(0.1,parseFloat($('speed').value)||0);
+function status(){
+ const T=cum[cum.length-1]||0,st=$('status'),hud=$('hud');
+ if(run){const c=run.c;st.textContent=run.done?`도착 · ${km(T)} · 정지하면 실제 위치로 돌아가요`:`이동 중 · ${km(run.d)} / ${km(T)} · 남은 시간 ${tm((T-run.d)/(spd()/3.6))}`;
+  hud.innerHTML=[`위도 ${c.p[0].toFixed(6)}`,`경도 ${c.p[1].toFixed(6)}`,`방향 ${Math.round(c.br)}°`,`${run.done?0:spd()} km/h`].map(s=>`<span>${s}</span>`).join('')}
+ else{hud.innerHTML='';st.textContent=routing?'도로 경로 계산 중...':path.length<2?`지도를 눌러 지점을 2개 이상 찍으세요 (${pts.length}개)`:`경로 ${km(T)} · ${spd()}km/h로 약 ${tm(T/(spd()/3.6))}`}
+}
+function show(c){cur.setLatLng(c.p);const s=cur.getElement()?.querySelector('svg');if(s)s.style.transform=`rotate(${c.br}deg)`}
+function tick(){
+ const T=cum[cum.length-1];run.sec++;let d=spd()/3.6*run.sec;
+ if($('loop').checked)d%=T;else if(d>=T){d=T;run.done=true}
+ run.d=d;run.c=at(d);show(run.c);L.circleMarker(run.c.p,{radius:3,color:'#1e6ef0',weight:0,fillOpacity:.9}).addTo(trail);
+ if(!map.getBounds().pad(-0.15).contains(run.c.p))map.panTo(run.c.p);status();
+}
+function start(){if(routing)return;if(path.length<2){$('status').textContent='지점을 2개 이상 찍어 주세요';return}
+ trail.clearLayers();run={sec:0,d:0,c:at(0),done:false};cur.addTo(map);show(run.c);run.t=setInterval(tick,1000/rate);$('go').textContent='정지';$('go').classList.add('stop');status()}
+function stop(){if(run)clearInterval(run.t);run=null;cur.remove();trail.clearLayers();$('go').textContent='시작';$('go').classList.remove('stop');status()}
+map.on('click',e=>{pts.push([e.latlng.lat,e.latlng.lng]);build()});
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;[...$('mode').children].forEach(b=>b.classList.toggle('on',b==e.target));build()};
+$('rate').onclick=e=>{const v=+e.target.dataset.r;if(!v)return;rate=v;[...$('rate').children].forEach(b=>b.classList.toggle('on',b==e.target));if(run){clearInterval(run.t);run.t=setInterval(tick,1000/rate)}};
+$('presets').onclick=e=>{if(e.target.dataset.v){$('speed').value=e.target.dataset.v;status()}};
+$('speed').oninput=status;$('trip').onchange=build;
+$('undo').onclick=()=>{pts.pop();build()};
+$('clear').onclick=()=>{stop();pts=[];build()};
+$('go').onclick=()=>run?stop():start();
+$('me').onclick=()=>navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],17),()=>{$('status').textContent='위치 권한이 없어 이동할 수 없어요'});
+navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{if(!pts.length)map.setView([p.coords.latitude,p.coords.longitude],17)},()=>{});
+status();
+}
+</script>
+</body>
+</html>
