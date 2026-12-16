@@ -15,6 +15,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
 import org.osmdroid.util.GeoPoint
 
 /** 경로를 따라 일정한 속도로 모의 위치를 보내는 포그라운드 서비스 */
@@ -47,6 +49,7 @@ class MockLocationService : Service() {
     private var loop = false
     private var startElapsed = 0L
     private val activeProviders = mutableListOf<String>()
+    private var fused: FusedLocationProviderClient? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -107,7 +110,9 @@ class MockLocationService : Service() {
     @Suppress("DEPRECATION")
     private fun setupProviders(): Boolean {
         removeProviders()
-        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+        val names = mutableListOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        if (Build.VERSION.SDK_INT >= 31) names.add(LocationManager.FUSED_PROVIDER)
+        for (p in names) {
             try {
                 try { lm.removeTestProvider(p) } catch (_: Exception) {}
                 lm.addTestProvider(
@@ -128,6 +133,12 @@ class MockLocationService : Service() {
         if (activeProviders.isEmpty()) {
             lastError = "모의 위치를 설정할 수 없습니다."
             return false
+        }
+        // 구글 지도 등 Google Play 서비스의 통합 위치를 쓰는 앱에도 모의 위치를 넣는다
+        try {
+            fused = LocationServices.getFusedLocationProviderClient(this).also { it.setMockMode(true) }
+        } catch (_: Exception) {
+            fused = null
         }
         return true
     }
@@ -151,10 +162,15 @@ class MockLocationService : Service() {
                 lm.setTestProviderLocation(p, loc)
             } catch (_: Exception) {
             }
+            if (p == LocationManager.GPS_PROVIDER) {
+                try { fused?.setMockLocation(loc) } catch (_: Exception) {}
+            }
         }
     }
 
     private fun removeProviders() {
+        try { fused?.setMockMode(false) } catch (_: Exception) {}
+        fused = null
         if (!::lm.isInitialized) return
         for (p in activeProviders) {
             try { lm.setTestProviderEnabled(p, false) } catch (_: Exception) {}
