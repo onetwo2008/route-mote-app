@@ -21,7 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
-        Configuration.getInstance().userAgentValue = packageName
+        Configuration.getInstance().userAgentValue = "RouteMockApp/1.1 (Android; personal use)"
         setContentView(R.layout.activity_main)
 
         map = findViewById(R.id.map)
@@ -71,7 +71,19 @@ class MainActivity : Activity() {
         modeGroup = findViewById(R.id.modeGroup)
         startStop = findViewById(R.id.startStop)
 
-        map.setTileSource(TileSourceFactory.MAPNIK)
+        map.setTileSource(
+            XYTileSource(
+                "CartoVoyager", 0, 20, 256, "@2x.png",
+                arrayOf(
+                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
+                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
+                    "https://d.basemaps.cartocdn.com/rastertiles/voyager/"
+                ),
+                "© OpenStreetMap contributors © CARTO"
+            )
+        )
+        map.isTilesScaledToDpi = true
         map.setMultiTouchControls(true)
         map.controller.setZoom(16.0)
         map.controller.setCenter(GeoPoint(37.5665, 126.9780)) // 서울시청

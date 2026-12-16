@@ -62,7 +62,7 @@ button{font:inherit;cursor:pointer}
 {
 const $=id=>document.getElementById(id);
 const map=L.map('map',{zoomControl:false}).setView([37.5665,126.978],16);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
 let mode='foot',rate=1,pts=[],path=[],cum=[],run=null,req=0,routing=false;
 const line=L.polyline([],{color:'#1e6ef0',weight:6}).addTo(map);
 const trail=L.layerGroup().addTo(map),wpLayer=L.layerGroup().addTo(map);
