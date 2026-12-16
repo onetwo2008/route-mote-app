@@ -13,6 +13,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -81,6 +83,25 @@ class MainActivity : Activity() {
         Configuration.getInstance().userAgentValue = "RouteMockApp/1.4 (+https://github.com/onetwo2008/route-mote-app)"
         Configuration.getInstance().additionalHttpRequestProperties["Referer"] = "https://github.com/onetwo2008/route-mote-app"
         setContentView(R.layout.activity_main)
+        // Android 15부터 앱 화면이 하단 내비게이션 바 아래까지 그려지므로, 그만큼 띄운다
+        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { v, insets ->
+            val bottom: Int
+            val left: Int
+            val right: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                bottom = i.bottom; left = i.left; right = i.right
+            } else {
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+                @Suppress("DEPRECATION")
+                left = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                right = insets.systemWindowInsetRight
+            }
+            v.setPadding(left, 0, right, bottom)
+            insets
+        }
 
         map = findViewById(R.id.map)
         status = findViewById(R.id.status)
